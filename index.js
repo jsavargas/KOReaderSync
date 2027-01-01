@@ -26,7 +26,7 @@ const path = require('path');
 
 const app = express();
 const port = process.env.PORT || 8081;
-const APP_VERSION = '1.0.8';
+const APP_VERSION = '1.0.9';
 
 // ==========================================
 // Middleware
@@ -52,12 +52,16 @@ const dbPath = process.env.DATABASE_PATH || path.join(defaultDataDir, 'db.json')
 const clippingsDbPath =
   process.env.CLIPPINGS_DB_PATH ||
   path.join(path.dirname(dbPath), 'clipping.db');
+const historyDbPath =
+  process.env.HISTORY_DB_PATH ||
+  path.join(path.dirname(dbPath), 'history.db');
 
 const UPSTASH_REDIS_REST_URL = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || '';
 const UPSTASH_REDIS_REST_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN || '';
 const USE_REDIS_DB = Boolean(UPSTASH_REDIS_REST_URL && UPSTASH_REDIS_REST_TOKEN);
 const REDIS_DB_KEY = process.env.KOSYNC_DB_KEY || 'koreadersync:db';
 const REDIS_CLIPPINGS_KEY = process.env.KOSYNC_CLIPPINGS_KEY || 'koreadersync:clippings';
+const REDIS_HISTORY_KEY = process.env.KOSYNC_HISTORY_KEY || 'koreadersync:history';
 
 async function redisCommand(command) {
   const res = await fetch(UPSTASH_REDIS_REST_URL, {
@@ -80,7 +84,7 @@ async function redisCommand(command) {
 
 function ensureDataDir() {
   if (USE_REDIS_DB) return;
-  for (const p of [dbPath, clippingsDbPath]) {
+  for (const p of [dbPath, clippingsDbPath, historyDbPath]) {
     const dir = path.dirname(p);
     if (!fs.existsSync(dir)) {
       fs.mkdirSync(dir, { recursive: true });
@@ -208,6 +212,68 @@ async function writeClippingsDb(clippingsDb) {
     fs.mkdirSync(dir, { recursive: true });
   }
   fs.writeFileSync(clippingsDbPath, JSON.stringify(payload, null, 2));
+}
+
+function normalizeHistoryDb(parsed) {
+  if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && Array.isArray(parsed.events)) {
+    return { events: parsed.events };
+  }
+  if (Array.isArray(parsed)) return { events: parsed };
+  return { events: [] };
+}
+
+async function readHistoryDb() {
+  if (USE_REDIS_DB) {
+    try {
+      const raw = await redisCommand(['GET', REDIS_HISTORY_KEY]);
+      if (!raw) return { events: [] };
+      const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      return normalizeHistoryDb(parsed);
+    } catch (e) {
+      console.error('[DB] Redis readHistoryDb error: ' + (e && e.message ? e.message : e));
+      return { events: [] };
+    }
+  }
+  try {
+    if (fs.existsSync(historyDbPath)) {
+      const data = fs.readFileSync(historyDbPath, 'utf8');
+      return normalizeHistoryDb(JSON.parse(data));
+    }
+  } catch (e) {
+    // ignore
+  }
+  return { events: [] };
+}
+
+async function writeHistoryDb(historyDb) {
+  const payload = { events: Array.isArray(historyDb && historyDb.events) ? historyDb.events : [] };
+  if (USE_REDIS_DB) {
+    await redisCommand(['SET', REDIS_HISTORY_KEY, JSON.stringify(payload)]);
+    return;
+  }
+  const dir = path.dirname(historyDbPath);
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
+  fs.writeFileSync(historyDbPath, JSON.stringify(payload, null, 2));
+}
+
+async function appendHistory(event) {
+  try {
+    const historyDb = await readHistoryDb();
+    historyDb.events.push({
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
+      timestamp: nowTs(),
+      ...event,
+    });
+    // Keep last 2000 events
+    if (historyDb.events.length > 2000) {
+      historyDb.events = historyDb.events.slice(-2000);
+    }
+    await writeHistoryDb(historyDb);
+  } catch (e) {
+    console.error('[DB] appendHistory error: ' + (e && e.message ? e.message : e));
+  }
 }
 
 function nowTs() {
@@ -341,7 +407,62 @@ async function authenticate(req, { autoCreate = true } = {}) {
 // Health
 // ==========================================
 app.get('/', (req, res) => {
-  res.status(200).json({ message: 'KOReaderPyLink is running', status: 'ok', version: APP_VERSION });
+  const html = `<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>KOReaderSync</title>
+  <style>
+    body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:900px;margin:40px auto;padding:0 16px;line-height:1.4;color:#1f2937}
+    .card{border:1px solid #e5e7eb;border-radius:12px;padding:16px;margin:16px 0}
+    code{background:#f3f4f6;padding:2px 6px;border-radius:6px}
+    a{color:#2563eb;text-decoration:none} a:hover{text-decoration:underline}
+    ul{margin:8px 0 0 20px}
+    .muted{color:#6b7280}
+  </style>
+</head>
+<body>
+  <h1>KOReaderSync</h1>
+  <p class="muted">Servidor de sincronización KOReader/CrossPoint. Estado: <strong>OK</strong> · Versión: <strong>${APP_VERSION}</strong></p>
+
+  <div class="card">
+    <h2>Telegram</h2>
+    <p>Bot: <a href="https://t.me/clippingsendbot" target="_blank" rel="noopener noreferrer">@clippingsendbot</a></p>
+    <p class="muted">Haz <code>/start</code> en el bot para autorizarlo y permitir que te envíe tus clippings.</p>
+  </div>
+
+  <div class="card">
+    <h2>Endpoints</h2>
+    <ul>
+      <li><a href="/healthstatus">/healthstatus</a> <span class="muted">(health)</span></li>
+      <li><a href="/api/db">/api/db</a> <span class="muted">(usuarios/progreso)</span></li>
+      <li><a href="/api/clipping">/api/clipping</a> <span class="muted">(clippings)</span></li>
+      <li><a href="/api/history">/api/history</a> <span class="muted">(historial)</span></li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>Sync KOReader</h2>
+    <ul>
+      <li><code>POST /users/create</code></li>
+      <li><code>GET /users/auth</code></li>
+      <li><code>PUT /syncs/progress</code></li>
+      <li><code>GET /syncs/progress/:document</code></li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>Clippings</h2>
+    <ul>
+      <li><code>GET /api/v1/clippings</code></li>
+      <li><code>GET /api/v1/clippings/:document</code></li>
+      <li><code>PUT /api/v1/clippings/:document</code></li>
+    </ul>
+  </div>
+</body>
+</html>`;
+  res.status(200).type('html').send(html);
 });
 
 app.get('/healthstatus', (req, res) => {
@@ -405,6 +526,26 @@ app.get('/api/db/clippings', async (req, res) => {
     res.status(200).json(await clippingsDbResponse());
   } catch (e) {
     console.error('[DB] /api/db/clippings error:', e);
+    res.status(500).json({ error: 'db_error' });
+  }
+});
+
+// Debug: view history DB
+app.get('/api/history', async (req, res) => {
+  try {
+    const historyDb = await readHistoryDb();
+    const events = Array.isArray(historyDb.events) ? historyDb.events : [];
+    const limitRaw = parseInt(req.query.limit, 10);
+    const limit = !Number.isNaN(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 1000) : events.length;
+    const items = events.slice(-limit).reverse();
+    res.status(200).json({
+      path: USE_REDIS_DB ? REDIS_HISTORY_KEY : historyDbPath,
+      storage: USE_REDIS_DB ? 'redis' : 'file',
+      count: events.length,
+      items,
+    });
+  } catch (e) {
+    console.error('[DB] /api/history error:', e);
     res.status(500).json({ error: 'db_error' });
   }
 });
@@ -561,6 +702,17 @@ app.put('/syncs/progress', async (req, res) => {
     }
 
     await writeDb(db);
+    await appendHistory({
+      type: 'progress',
+      username: auth.username,
+      tg: auth.tg,
+      document,
+      percentage: record.percentage,
+      progress: record.progress,
+      device: record.device,
+      device_id: record.device_id,
+      metadata: record.metadata || (record.title || record.authors || record.filename ? { title: record.title, authors: record.authors, filename: record.filename } : undefined),
+    });
     console.error(`[FLOW] Progress updated for ${auth.username} doc=${document} pct=${record.percentage}` + (record.title ? ` title=${record.title}` : ''));
     return res.status(200).json({ document, timestamp });
   } catch (e) {
@@ -831,6 +983,19 @@ app.put('/api/v1/clippings/:document', async (req, res) => {
 
   await writeClippingsDb(clippingsDb);
   console.error('[FLOW] Saved. document=' + document + ' total_items=' + bucket.items.length + ' file=' + (USE_REDIS_DB ? REDIS_CLIPPINGS_KEY : clippingsDbPath));
+
+  for (const item of notifyItems) {
+    await appendHistory({
+      type: 'clipping',
+      username: auth.username,
+      tg: auth.tg,
+      document,
+      book: bucket.book || book || null,
+      clippingId: item.id,
+      chapter: item.chapter || '',
+      text: item.text || '',
+    });
+  }
 
   const telegramChatId = req.headers['tg'] || req.headers['x-tg'] || req.headers['x-telegram-user-id'];
   for (const item of notifyItems) {

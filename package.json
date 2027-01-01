@@ -1,6 +1,6 @@
 {
   "name": "ko-reader-pylink",
-  "version": "1.0.8",
+  "version": "1.0.9",
   "description": "KOReaderPyLink - Node.js equivalent of the FastAPI Python application",
   "main": "index.js",
   "scripts": {

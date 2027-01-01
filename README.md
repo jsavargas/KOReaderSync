@@ -40,6 +40,7 @@ It provides the standard KOReader progress sync endpoints and a small clippings 
 - `GET /api/db` – view `db.json` (users + documents/progress)
 - `GET /api/clipping` – view clippings DB (`clipping.db`)
 - `GET /api/db/clippings` – alias for `/api/clipping`
+- `GET /api/history` – view history DB (`history.db`)
 - `DELETE /api/db/clippings` – delete all clippings
 - `DELETE /api/db/clippings/:document` – delete clippings for a document
 
@@ -50,7 +51,8 @@ It provides the standard KOReader progress sync endpoints and a small clippings 
 - `CLIPPINGS_DB_PATH` (default: `clipping.db` next to `DATABASE_PATH`, e.g. `/db/clipping.db`)
 - `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` (optional) – use Upstash Redis REST as storage (recommended for Vercel)
 - `KV_REST_API_URL` / `KV_REST_API_TOKEN` (optional) – Vercel KV/Upstash-compatible aliases
-- `KOSYNC_DB_KEY` / `KOSYNC_CLIPPINGS_KEY` (optional) – Redis key names
+- `HISTORY_DB_PATH` (default: `history.db` next to `DATABASE_PATH`, e.g. `/db/history.db`)
+- `KOSYNC_DB_KEY` / `KOSYNC_CLIPPINGS_KEY` / `KOSYNC_HISTORY_KEY` (optional) – Redis key names
 - `OPEN_REGISTRATIONS` (`True`/`False`, default: `True`) – allow/disallow new user registration
 - `TOKENBOT` (optional) – Telegram bot token for clipping notifications
 - `userid` (optional) – Telegram chat/user ID for clipping notifications
