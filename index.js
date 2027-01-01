@@ -487,10 +487,11 @@ app.get('/', (req, res) => {
     <ol>
       <li>Abre el bot y envía <code>/start</code> para autorizarlo.</li>
       <li>Obtén tu ID de Telegram con <code>/start</code> o <code>/id</code>.</li>
-      <li>Configura tu usuario con <code>/user &lt;nombre&gt;</code> y tu contraseña con <code>/password &lt;clave&gt;</code>.</li>
+      <li>Configura tu usuario con <code>/user &lt;nombre&gt;</code>.</li>
+      <li>Configura tu contraseña con <code>/password &lt;clave&gt;</code>.</li>
       <li>Usa ese ID en el header <code>tg</code> al sincronizar.</li>
     </ol>
-    <p class="muted">El <code>tg</code> asocia tu usuario y permite enviar tus clippings por Telegram.</p>
+    <p class="muted">Comandos: <code>/start</code>, <code>/id</code>, <code>/user</code>, <code>/user &lt;nombre&gt;</code>, <code>/password &lt;clave&gt;</code>. El <code>tg</code> asocia tu usuario y permite enviar tus clippings por Telegram.</p>
   </div>
 
   <div class="card">

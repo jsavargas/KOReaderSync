@@ -10,8 +10,9 @@ It provides the standard KOReader progress sync endpoints and a small clippings 
 
 - KOReader progress sync (register/auth/update/get progress)
 - Stores sync progress metadata sent by clients (e.g. `title`, `authors`, `filename`)
-- Simple JSON-file storage (`db.json` for users/progress, separate `clipping.db` for clippings)
+- Simple JSON-file storage (`db.json` for users/progress, separate `clipping.db` for clippings, `history.db` for history)
 - Clippings API (CrossPoint-compatible) with book metadata association
+- Telegram bot webhook (`/start`, `/id`, `/user`, `/password`)
 - Optional Telegram notification when a new clipping is received
 - Health/debug endpoints
 - Docker / Docker Compose support
@@ -94,8 +95,18 @@ npm start
 
 This repo includes `vercel.json` and an `api/` serverless entrypoint.
 
-- Set environment variables in Vercel (e.g. `TOKENBOT`, `userid`, `OPEN_REGISTRATIONS`)
-- Note: the default JSON-file storage uses `/tmp` on Vercel and is **ephemeral** (not persistent). For persistent storage, use an external database/service.
+- Set environment variables in Vercel (e.g. `TOKENBOT`, `userid`, `OPEN_REGISTRATIONS`, `ADMIN_KEY`, Upstash vars)
+- For persistent storage use Upstash Redis (`UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN`)
+
+## Telegram bot
+
+- Bot: `@clippingsendbot`
+- Webhook endpoint: `POST /api/telegram/webhook`
+- Commands:
+  - `/start` or `/id` → shows your Telegram ID
+  - `/user` → shows your current username
+  - `/user <name>` → creates/changes your username (only if available, linked to your Telegram ID)
+  - `/password <pass>` → sets your password (stored as MD5 hash for KOReader compatibility)
 
 ## KOReader setup
 
