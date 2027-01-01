@@ -60,7 +60,7 @@ Debug endpoints require `ADMIN_KEY` (send as `x-admin-key` header or `?key=`). I
 - `TOKENBOT` (optional) – Telegram bot token for clipping notifications
 - `userid` (optional) – Telegram chat/user ID for clipping notifications
 - `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` (optional) – alternative Telegram env names
-- `tg` request header (required for sync) – Telegram chat ID; also used as per-request clipping notification destination (spaces are removed)
+- `tg` (required for sync) – Telegram chat ID; can be sent as header `tg` or query `?tg=` (spaces are removed)
 - `ADMIN_KEY` (optional) – protects debug endpoints (`x-admin-key` header or `?key=`)
 - `RECEIVE_RANDOM_DEVICE_ID` (`True`/`False`) – reserved (not currently used)
 - `WEBHOOK_ENABLED` (`True`/`False`) – reserved (not currently used)

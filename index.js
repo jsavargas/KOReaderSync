@@ -383,7 +383,11 @@ function getAuth(req) {
 }
 
 function getTelegramUserId(req) {
-  const raw = req.headers['tg'] || req.headers['x-tg'] || req.headers['x-telegram-user-id'];
+  const raw =
+    req.headers['tg'] ||
+    req.headers['x-tg'] ||
+    req.headers['x-telegram-user-id'] ||
+    (req.query && (req.query.tg || req.query.telegram_id || req.query.telegramId));
   if (raw === undefined || raw === null) return '';
   return String(raw).replace(/\s+/g, '').trim();
 }
@@ -486,9 +490,9 @@ app.get('/', (req, res) => {
       <li><strong>URL:</strong> <code>https://ko-reader-sync.vercel.app</code></li>
       <li><strong>User:</strong> tu usuario</li>
       <li><strong>Password:</strong> tu contraseña</li>
-      <li><strong>TG:</strong> tu ID de Telegram (header <code>tg</code>)</li>
+      <li><strong>TG:</strong> tu ID de Telegram (header <code>tg</code> o query <code>?tg=</code>)</li>
     </ul>
-    <p class="muted">El header <code>tg</code> es obligatorio. Sin <code>tg</code> no hay sync.</p>
+    <p class="muted">El <code>tg</code> es obligatorio. Sin <code>tg</code> no hay sync. Ejemplo: <code>https://ko-reader-sync.vercel.app?tg=123456</code></p>
   </div>
 
   <div class="card">
@@ -1086,7 +1090,7 @@ app.put('/api/v1/clippings/:document', async (req, res) => {
     });
   }
 
-  const telegramChatId = req.headers['tg'] || req.headers['x-tg'] || req.headers['x-telegram-user-id'];
+  const telegramChatId = getTelegramUserId(req);
   for (const item of notifyItems) {
     await sendTelegramClipping({ document, book: bucket.book || book || null, item, chatId: telegramChatId });
   }
