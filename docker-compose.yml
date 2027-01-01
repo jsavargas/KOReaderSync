@@ -1,0 +1,22 @@
+services:
+  ko-reader-pylink:
+    build: .
+    container_name: ko-reader-pylink
+    restart: unless-stopped
+    user: "0:0"
+    ports:
+      - "8081:8081"
+    environment:
+      - PORT=8081
+      - NODE_ENV=production
+      - DATABASE_PATH=/db/db.json
+      - CLIPPINGS_DB_PATH=/db/clipping.db
+      - OPEN_REGISTRATIONS=True
+      - WEBHOOK_ENABLED=False
+      - WEBHOOK_URL=
+      - RECEIVE_RANDOM_DEVICE_ID=False
+    volumes:
+      - /mnt/user/appdata/koreaderpylink/db:/db
+      - ./:/app
+    working_dir: /app
+    command: ["node", "--watch", "index.js"]

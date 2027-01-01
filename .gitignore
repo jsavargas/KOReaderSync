@@ -1,0 +1,14 @@
+node_modules/
+.env
+data/
+logs.log
+*.bak
+*.bak2
+*.orig
+*.corrupt
+*.clean
+.gitold/
+index.js.backup
+test_express.js
+test_routes.js
+.github/
