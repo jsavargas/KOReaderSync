@@ -425,8 +425,17 @@ async function authenticate(req, { autoCreate = true } = {}) {
       await writeDb(db);
       console.error(`[FLOW] Auto-created user: ${username} tg=${tg}`);
     } else {
-      // Username exists but key doesn't match
-      return { error: 'invalid_credentials' };
+      // Allow first sync to complete a bot-created account (same tg, password not set yet)
+      if ((!existing.password || String(existing.password) === '') && String(existing.tg || '') === String(tg)) {
+        existing.password = key;
+        existing.tg = tg;
+        user = existing;
+        await writeDb(db);
+        console.error(`[FLOW] Bound password on first sync for user: ${username} tg=${tg}`);
+      } else {
+        // Username exists but key doesn't match
+        return { error: 'invalid_credentials' };
+      }
     }
   }
 
@@ -442,6 +451,7 @@ async function authenticate(req, { autoCreate = true } = {}) {
     if (idx >= 0) db.users[idx] = user;
     else db.users.push(user);
     await writeDb(db);
+    console.error(`[FLOW] Bound tg on first sync for user: ${username} tg=${tg}`);
   }
 
   return { db, user, username, key, tg };
@@ -1165,7 +1175,7 @@ app.post('/api/telegram/webhook', async (req, res) => {
       const me = findUserByTg(db, tg);
 
       if (!arg) {
-        await sendTelegramMessage(chatId, me ? `Tu usuario actual es: ${me.username}` : 'No tienes usuario asociado todavía. Usa /user <nombre> para crear/asociar uno.');
+        await sendTelegramMessage(chatId, me ? `Tu usuario actual es: ${me.username}` : 'Aún no tienes usuario asociado. Se asociará automáticamente en tu primer sync (enviando user, pass y tg), o puedes definirlo con /user <nombre>.');
         return res.status(200).json({ ok: true });
       }
 
@@ -1231,7 +1241,7 @@ app.post('/api/telegram/webhook', async (req, res) => {
       const tg = String(chatId);
       const me = findUserByTg(db, tg);
       if (!me) {
-        await sendTelegramMessage(chatId, 'Primero define tu usuario con: /user <nombre>');
+        await sendTelegramMessage(chatId, 'Aún no tienes usuario asociado. Haz tu primer sync (enviando user, pass y tg) o define uno con /user <nombre>.');
         return res.status(200).json({ ok: true });
       }
 
