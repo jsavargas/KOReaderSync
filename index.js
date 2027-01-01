@@ -23,6 +23,7 @@ const cors = require('cors');
 const morgan = require('morgan');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 
 const app = express();
 const port = process.env.PORT || 8081;
@@ -397,6 +398,16 @@ function findUser(db, username) {
   return db.users.find((u) => u.username === username);
 }
 
+function findUserByTg(db, tg) {
+  const id = String(tg || '').replace(/\s+/g, '').trim();
+  if (!id) return null;
+  return db.users.find((u) => String(u.tg || '') === id) || null;
+}
+
+function md5Hex(value) {
+  return crypto.createHash('md5').update(String(value), 'utf8').digest('hex');
+}
+
 async function authenticate(req, { autoCreate = true } = {}) {
   const { username, key } = getAuth(req);
   const tg = getTelegramUserId(req);
@@ -476,6 +487,7 @@ app.get('/', (req, res) => {
     <ol>
       <li>Abre el bot y envía <code>/start</code> para autorizarlo.</li>
       <li>Obtén tu ID de Telegram con <code>/start</code> o <code>/id</code>.</li>
+      <li>Configura tu usuario con <code>/user &lt;nombre&gt;</code> y tu contraseña con <code>/password &lt;clave&gt;</code>.</li>
       <li>Usa ese ID en el header <code>tg</code> al sincronizar.</li>
     </ol>
     <p class="muted">El <code>tg</code> asocia tu usuario y permite enviar tus clippings por Telegram.</p>
@@ -1093,7 +1105,10 @@ app.post('/api/telegram/webhook', async (req, res) => {
       return res.status(200).json({ ok: true, ignored: true });
     }
 
-    const command = text.split(/\s+/)[0].toLowerCase();
+    const parts = text.split(/\s+/);
+    const command = (parts[0] || '').toLowerCase();
+    const arg = parts.slice(1).join(' ').trim();
+
     if (command === '/start' || command === '/id') {
       const reply = [
         `Tu ID de Telegram es: ${chatId}`,
@@ -1102,8 +1117,96 @@ app.post('/api/telegram/webhook', async (req, res) => {
         '',
         'Comandos:',
         '/id - mostrar tu ID',
+        '/user - ver tu usuario',
+        '/user <nombre> - definir/cambiar tu usuario (si está disponible)',
+        '/password <clave> - definir/cambiar tu contraseña',
       ].join('\n');
       await sendTelegramMessage(chatId, reply);
+      return res.status(200).json({ ok: true });
+    }
+
+    if (command === '/user') {
+      const db = await readDb();
+      const tg = String(chatId);
+      const me = findUserByTg(db, tg);
+
+      if (!arg) {
+        await sendTelegramMessage(chatId, me ? `Tu usuario actual es: ${me.username}` : 'No tienes usuario asociado todavía. Usa /user <nombre> para crear/asociar uno.');
+        return res.status(200).json({ ok: true });
+      }
+
+      const newUsername = arg.replace(/\s+/g, '').trim();
+      if (!/^[a-zA-Z0-9._-]{3,32}$/.test(newUsername)) {
+        await sendTelegramMessage(chatId, 'Usuario inválido. Usa 3-32 caracteres: letras, números, punto, guion o guion bajo (sin espacios).');
+        return res.status(200).json({ ok: true });
+      }
+
+      const existing = findUser(db, newUsername);
+      if (existing && String(existing.tg || '') !== tg) {
+        await sendTelegramMessage(chatId, 'Ese usuario ya está en uso. Elige otro.');
+        return res.status(200).json({ ok: true });
+      }
+
+      if (me) {
+        // Rename current user's username (only own account)
+        const oldUsername = me.username;
+        if (oldUsername === newUsername) {
+          await sendTelegramMessage(chatId, `Tu usuario ya es: ${newUsername}`);
+          return res.status(200).json({ ok: true });
+        }
+        me.username = newUsername;
+        me.tg = tg;
+        // Update references in documents/history
+        for (const doc of db.documents || []) {
+          if (doc && doc.username === oldUsername) doc.username = newUsername;
+        }
+        await writeDb(db);
+        try {
+          const historyDb = await readHistoryDb();
+          let changed = false;
+          for (const ev of historyDb.events || []) {
+            if (ev && ev.username === oldUsername && String(ev.tg || '') === tg) { ev.username = newUsername; changed = true; }
+          }
+          if (changed) await writeHistoryDb(historyDb);
+        } catch (e) {
+          console.error('[DB] history rename update error:', e);
+        }
+        await sendTelegramMessage(chatId, `Usuario actualizado: ${newUsername}`);
+        return res.status(200).json({ ok: true });
+      }
+
+      // No user for this tg yet: create it (password must be set next)
+      db.users.push({ username: newUsername, tg, password: '' });
+      await writeDb(db);
+      await sendTelegramMessage(chatId, `Usuario creado/asociado: ${newUsername}\nAhora define tu contraseña con: /password <clave>`);
+      return res.status(200).json({ ok: true });
+    }
+
+    if (command === '/password') {
+      if (!arg) {
+        await sendTelegramMessage(chatId, 'Usa: /password <clave>');
+        return res.status(200).json({ ok: true });
+      }
+      const newPassword = text.slice(text.indexOf(' ')).trim();
+      if (newPassword.length < 4) {
+        await sendTelegramMessage(chatId, 'La contraseña debe tener al menos 4 caracteres.');
+        return res.status(200).json({ ok: true });
+      }
+
+      const db = await readDb();
+      const tg = String(chatId);
+      const me = findUserByTg(db, tg);
+      if (!me) {
+        await sendTelegramMessage(chatId, 'Primero define tu usuario con: /user <nombre>');
+        return res.status(200).json({ ok: true });
+      }
+
+      // Store as MD5 hash for KOReader compatibility (KOReader sends md5(password) as x-auth-key)
+      me.password = md5Hex(newPassword);
+      me.tg = tg;
+      await writeDb(db);
+      await sendTelegramMessage(chatId, 'Contraseña actualizada para tu usuario. Ya puedes usarla en KOReader/CrossPoint sync.');
+      return res.status(200).json({ ok: true });
     }
 
     return res.status(200).json({ ok: true });
