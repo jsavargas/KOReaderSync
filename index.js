@@ -1134,9 +1134,9 @@ app.post('/api/telegram/webhook', async (req, res) => {
         '- URL: https://ko-reader-sync.vercel.app',
         '- User: tu usuario',
         '- Password: tu contraseña',
-        '- TG: tu ID de Telegram (header tg o ?tg=)',
+        '- TG: tu ID de Telegram (puede ser header tg o link con ?tg=)',
         '',
-        'Ejemplo: https://ko-reader-sync.vercel.app?tg=' + chatId,
+        'Link listo: https://ko-reader-sync.vercel.app?tg=' + chatId,
         '',
         'Comandos:',
         '/id - mostrar tu ID',
@@ -1163,10 +1163,11 @@ app.post('/api/telegram/webhook', async (req, res) => {
         '/help - ver esta ayuda',
         '',
         'Sync:',
-        '- URL: https://ko-reader-sync.vercel.app?tg=' + chatId,
+        '- URL base: https://ko-reader-sync.vercel.app',
+        '- Link listo: https://ko-reader-sync.vercel.app?tg=' + chatId,
         '- User: tu usuario',
         '- Password: tu contraseña',
-        '- TG: ' + chatId + ' (header tg o ?tg=)',
+        '- TG: ' + chatId + ' (puede ser header tg o link con ?tg=)',
       ].join('\n');
       await sendTelegramMessage(chatId, reply);
       return res.status(200).json({ ok: true });
