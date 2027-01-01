@@ -20,10 +20,12 @@ It provides the standard KOReader progress sync endpoints and a small clippings 
 ## API Endpoints
 
 ### KOReader sync
-- `POST /users/create` – create a user (`{ "username": "...", "password": "..." }`)
-- `GET /users/auth` – authenticate (headers: `x-auth-user`, `x-auth-key`)
+- `POST /users/create` – create a user (`{ "username": "...", "password": "..." }`, requires `tg` header)
+- `GET /users/auth` – authenticate (headers: `x-auth-user`, `x-auth-key`, `tg`)
 - `PUT /syncs/progress` – update progress (auth required; extra metadata fields are preserved)
 - `GET /syncs/progress/:document` – get progress for a document (auth required)
+
+**Auth notes:** sync endpoints require the `tg` header (Telegram user ID). The user is associated to that `tg`; if `tg` is missing or does not match the registered user, sync is rejected.
 
 ### Health
 - `GET /healthstatus` – returns `{ "message": "healthy" }`

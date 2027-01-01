@@ -282,6 +282,12 @@ function getAuth(req) {
   return { username, key };
 }
 
+function getTelegramUserId(req) {
+  const raw = req.headers['tg'] || req.headers['x-tg'] || req.headers['x-telegram-user-id'];
+  if (raw === undefined || raw === null) return '';
+  return String(raw).replace(/\s+/g, '').trim();
+}
+
 function isOpenRegistrations() {
   const v = process.env.OPEN_REGISTRATIONS;
   if (v === undefined) return true;
@@ -294,7 +300,8 @@ function findUser(db, username) {
 
 async function authenticate(req, { autoCreate = true } = {}) {
   const { username, key } = getAuth(req);
-  if (!username || !key) return null;
+  const tg = getTelegramUserId(req);
+  if (!username || !key || !tg) return { error: !tg ? 'missing_tg' : 'missing_auth' };
 
   const db = await readDb();
   let user = db.users.find((u) => u.username === username && u.password === key);
@@ -303,17 +310,31 @@ async function authenticate(req, { autoCreate = true } = {}) {
     const existing = findUser(db, username);
     if (!existing) {
       // Auto-create user on first valid-looking request (convenience/personal server).
-      user = { username, password: key };
+      user = { username, password: key, tg };
       db.users.push(user);
       await writeDb(db);
-      console.error(`[FLOW] Auto-created user: ${username}`);
+      console.error(`[FLOW] Auto-created user: ${username} tg=${tg}`);
     } else {
       // Username exists but key doesn't match
-      return null;
+      return { error: 'invalid_credentials' };
     }
   }
 
-  return user ? { db, user, username, key } : null;
+  if (!user) return { error: 'unauthorized' };
+
+  // Associate/bind Telegram user id
+  if (user.tg && String(user.tg) !== String(tg)) {
+    return { error: 'tg_mismatch' };
+  }
+  if (!user.tg) {
+    user.tg = tg;
+    const idx = db.users.findIndex((u) => u.username === user.username);
+    if (idx >= 0) db.users[idx] = user;
+    else db.users.push(user);
+    await writeDb(db);
+  }
+
+  return { db, user, username, key, tg };
 }
 
 // ==========================================
@@ -424,9 +445,13 @@ app.delete('/api/db/clippings/:document', async (req, res) => {
 app.post('/users/create', async (req, res) => {
   try {
     const { username, password } = req.body || {};
+    const tg = getTelegramUserId(req);
 
     if (!username || !password) {
       return res.status(400).json({ code: 2003, message: 'Invalid request' });
+    }
+    if (!tg) {
+      return res.status(400).json({ code: 2006, message: 'Telegram user id required (tg header).' });
     }
 
     const db = await readDb();
@@ -441,10 +466,10 @@ app.post('/users/create', async (req, res) => {
       return res.status(402).json({ code: 2005, message: 'User registration is disabled.' });
     }
 
-    db.users.push({ username, password });
+    db.users.push({ username, password, tg });
     await writeDb(db);
 
-    console.error(`[FLOW] User created: ${username}`);
+    console.error(`[FLOW] User created: ${username} tg=${tg}`);
     return res.status(201).json({ username });
   } catch (e) {
     console.error('[DB] /users/create error:', e);
@@ -452,11 +477,19 @@ app.post('/users/create', async (req, res) => {
   }
 });
 
+function authErrorResponse(res, auth) {
+  const err = auth && auth.error;
+  if (err === 'missing_tg') return res.status(400).json({ code: 2006, message: 'Telegram user id required (tg header).' });
+  if (err === 'tg_mismatch') return res.status(403).json({ code: 2007, message: 'Telegram user id does not match this user.' });
+  if (err === 'invalid_credentials') return res.status(401).json({ code: 2001, message: 'Unauthorized' });
+  return res.status(401).json({ code: 2001, message: 'Unauthorized' });
+}
+
 app.get('/users/auth', async (req, res) => {
   try {
     const auth = await authenticate(req, { autoCreate: true });
-    if (!auth) {
-      return res.status(401).json({ code: 2001, message: 'Unauthorized' });
+    if (!auth || auth.error) {
+      return authErrorResponse(res, auth);
     }
     return res.status(200).json({ authorized: 'OK' });
   } catch (e) {
@@ -471,8 +504,8 @@ app.get('/users/auth', async (req, res) => {
 app.put('/syncs/progress', async (req, res) => {
   try {
     const auth = await authenticate(req, { autoCreate: true });
-    if (!auth) {
-      return res.status(401).json({ code: 2001, message: 'Unauthorized' });
+    if (!auth || auth.error) {
+      return authErrorResponse(res, auth);
     }
 
     const body = req.body || {};
@@ -539,8 +572,8 @@ app.put('/syncs/progress', async (req, res) => {
 app.get('/syncs/progress/:document', async (req, res) => {
   try {
     const auth = await authenticate(req, { autoCreate: true });
-    if (!auth) {
-      return res.status(401).json({ code: 2001, message: 'Unauthorized' });
+    if (!auth || auth.error) {
+      return authErrorResponse(res, auth);
     }
 
     let document = req.params.document || '';
@@ -634,6 +667,10 @@ app.get('/api/v1/clippings', async (req, res) => {
 // Response must include: sync_version:2, cursor, until, more, items[].revision
 app.get('/api/v1/clippings/:document', async (req, res) => {
   try {
+  const auth = await authenticate(req, { autoCreate: true });
+  if (!auth || auth.error) {
+    return authErrorResponse(res, auth);
+  }
   const document = req.params.document;
   console.error('[FLOW] CLIPPINGS GET START');
   console.error('[FLOW] document=' + document);
@@ -726,6 +763,10 @@ app.get('/api/v1/clippings/:document', async (req, res) => {
 });
 
 app.put('/api/v1/clippings/:document', async (req, res) => {
+  const auth = await authenticate(req, { autoCreate: true });
+  if (!auth || auth.error) {
+    return authErrorResponse(res, auth);
+  }
   const document = req.params.document;
   const incoming = req.body && Array.isArray(req.body.items) ? req.body.items : [];
 
