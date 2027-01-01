@@ -1,39 +1,55 @@
-# KOReaderPyLink
+# KOReaderSync
 
 A small Node.js implementation of a KOReader sync server (inspired by `koreader-sync`), with Docker support.
+
+Repo: https://github.com/jsavargas/KOReaderSync
 
 It provides the standard KOReader progress sync endpoints and a small clippings API used by CrossPoint/experiments.
 
 ## Features
 
 - KOReader progress sync (register/auth/update/get progress)
-- Simple JSON-file storage (`db.json` for users/progress, separate clippings DB)
-- Health endpoints for monitoring
+- Stores sync progress metadata sent by clients (e.g. `title`, `authors`, `filename`)
+- Simple JSON-file storage (`db.json` for users/progress, separate `clipping.db` for clippings)
+- Clippings API (CrossPoint-compatible) with book metadata association
+- Optional Telegram notification when a new clipping is received
+- Health/debug endpoints
 - Docker / Docker Compose support
+- Vercel serverless deployment support
 
 ## API Endpoints
 
 ### KOReader sync
 - `POST /users/create` – create a user (`{ "username": "...", "password": "..." }`)
 - `GET /users/auth` – authenticate (headers: `x-auth-user`, `x-auth-key`)
-- `PUT /syncs/progress` – update progress (auth required)
+- `PUT /syncs/progress` – update progress (auth required; extra metadata fields are preserved)
 - `GET /syncs/progress/:document` – get progress for a document (auth required)
 
 ### Health
 - `GET /healthstatus` – returns `{ "message": "healthy" }`
 - `GET /healthcheck` – returns `{ "state": "OK" }`
 
-### Clippings (extra)
-- `GET /api/v1/clippings`
-- `GET /api/v1/clippings/:document`
-- `PUT /api/v1/clippings/:document`
+### Clippings
+- `GET /api/v1/clippings` – list progress/document records
+- `GET /api/v1/clippings/:document` – get clippings for a document (`sync_version: 2`, cursor/limit support)
+- `PUT /api/v1/clippings/:document` – upload clippings for a document
+
+### Debug
+- `GET /api/db` – view `db.json` (users + documents/progress)
+- `GET /api/clipping` – view clippings DB (`clipping.db`)
+- `GET /api/db/clippings` – alias for `/api/clipping`
+- `DELETE /api/db/clippings` – delete all clippings
+- `DELETE /api/db/clippings/:document` – delete clippings for a document
 
 ## Environment Variables
 
 - `PORT` (default: `8081`)
-- `DATABASE_PATH` (default: `./data/db.json`)
+- `DATABASE_PATH` (default: `./data/db.json`, or `/tmp/db.json` on Vercel)
 - `CLIPPINGS_DB_PATH` (default: `clipping.db` next to `DATABASE_PATH`, e.g. `/db/clipping.db`)
 - `OPEN_REGISTRATIONS` (`True`/`False`, default: `True`) – allow/disallow new user registration
+- `TOKENBOT` (optional) – Telegram bot token for clipping notifications
+- `userid` (optional) – Telegram chat/user ID for clipping notifications
+- `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` (optional) – alternative Telegram env names
 - `RECEIVE_RANDOM_DEVICE_ID` (`True`/`False`) – reserved (not currently used)
 - `WEBHOOK_ENABLED` (`True`/`False`) – reserved (not currently used)
 - `WEBHOOK_URL` – reserved (not currently used)
@@ -62,6 +78,13 @@ docker compose up -d --build
 npm install
 npm start
 ```
+
+## Deploy to Vercel
+
+This repo includes `vercel.json` and an `api/` serverless entrypoint.
+
+- Set environment variables in Vercel (e.g. `TOKENBOT`, `userid`, `OPEN_REGISTRATIONS`)
+- Note: the default JSON-file storage uses `/tmp` on Vercel and is **ephemeral** (not persistent). For persistent storage, use an external database/service.
 
 ## KOReader setup
 
