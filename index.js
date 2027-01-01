@@ -460,14 +460,25 @@ app.get('/', (req, res) => {
   <p class="muted">Servidor de sincronización KOReader/CrossPoint. Estado: <strong>OK</strong> · Versión: <strong>${APP_VERSION}</strong></p>
 
   <div class="card">
+    <h2>Configurar sync</h2>
+    <ul>
+      <li><strong>URL:</strong> <code>https://ko-reader-sync.vercel.app</code></li>
+      <li><strong>User:</strong> tu usuario</li>
+      <li><strong>Password:</strong> tu contraseña</li>
+      <li><strong>TG:</strong> tu ID de Telegram (header <code>tg</code>)</li>
+    </ul>
+    <p class="muted">El header <code>tg</code> es obligatorio. Sin <code>tg</code> no hay sync.</p>
+  </div>
+
+  <div class="card">
     <h2>Telegram</h2>
     <p>Bot: <a href="https://t.me/clippingsendbot" target="_blank" rel="noopener noreferrer">@clippingsendbot</a></p>
     <ol>
       <li>Abre el bot y envía <code>/start</code> para autorizarlo.</li>
-      <li>Obtén tu ID de Telegram (el bot puede mostrarlo al iniciar).</li>
-      <li>En tu cliente de sync, envía el header <code>tg</code> con tu ID de Telegram en cada request.</li>
+      <li>Obtén tu ID de Telegram con <code>/start</code> o <code>/id</code>.</li>
+      <li>Usa ese ID en el header <code>tg</code> al sincronizar.</li>
     </ol>
-    <p class="muted">El header <code>tg</code> es obligatorio para sincronizar y se usa para asociar tu usuario y enviarte los clippings por Telegram.</p>
+    <p class="muted">El <code>tg</code> asocia tu usuario y permite enviar tus clippings por Telegram.</p>
   </div>
 
   <div class="card">
