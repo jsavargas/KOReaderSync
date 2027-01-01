@@ -1163,10 +1163,10 @@ app.post('/api/telegram/webhook', async (req, res) => {
         '/help - ver esta ayuda',
         '',
         'Sync:',
-        '- URL: https://ko-reader-sync.vercel.app',
+        '- URL: https://ko-reader-sync.vercel.app?tg=' + chatId,
         '- User: tu usuario',
         '- Password: tu contraseña',
-        '- TG: header tg o ?tg=' + chatId,
+        '- TG: ' + chatId + ' (header tg o ?tg=)',
       ].join('\n');
       await sendTelegramMessage(chatId, reply);
       return res.status(200).json({ ok: true });
