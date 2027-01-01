@@ -533,6 +533,8 @@ app.get('/', (req, res) => {
       <li><code>PUT /api/v1/clippings/:document</code></li>
     </ul>
   </div>
+
+  <p class="muted">Código fuente: <a href="https://github.com/jsavargas/KOReaderSync" target="_blank" rel="noopener noreferrer">github.com/jsavargas/KOReaderSync</a></p>
 </body>
 </html>`;
   res.status(200).type('html').send(html);
