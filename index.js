@@ -1110,19 +1110,52 @@ app.post('/api/telegram/webhook', async (req, res) => {
     const command = (parts[0] || '').toLowerCase();
     const arg = parts.slice(1).join(' ').trim();
 
-    if (command === '/start' || command === '/id') {
+    if (command === '/start') {
       const reply = [
+        'Bienvenido a KOReaderSync 👋',
+        '',
         `Tu ID de Telegram es: ${chatId}`,
         '',
-        'Usa este valor en el header "tg" en tus requests de sync para asociar tu cuenta y recibir clippings.',
+        'Para usar el sync necesitas:',
+        '- URL: https://ko-reader-sync.vercel.app',
+        '- User: tu usuario',
+        '- Password: tu contraseña',
+        '- Header tg: tu ID de Telegram',
         '',
         'Comandos:',
         '/id - mostrar tu ID',
         '/user - ver tu usuario',
         '/user <nombre> - definir/cambiar tu usuario (si está disponible)',
         '/password <clave> - definir/cambiar tu contraseña',
+        '/help - ver ayuda',
       ].join('\n');
       await sendTelegramMessage(chatId, reply);
+      return res.status(200).json({ ok: true });
+    }
+
+    if (command === '/help') {
+      const reply = [
+        'Ayuda KOReaderSync',
+        '',
+        `Tu ID de Telegram es: ${chatId}`,
+        '',
+        'Comandos:',
+        '/id - mostrar tu ID',
+        '/user - ver tu usuario',
+        '/user <nombre> - definir/cambiar tu usuario (si está disponible)',
+        '/password <clave> - definir/cambiar tu contraseña',
+        '/help - ver esta ayuda',
+        '',
+        'Sync:',
+        '- URL: https://ko-reader-sync.vercel.app',
+        '- Header tg: tu ID de Telegram (obligatorio)',
+      ].join('\n');
+      await sendTelegramMessage(chatId, reply);
+      return res.status(200).json({ ok: true });
+    }
+
+    if (command === '/id') {
+      await sendTelegramMessage(chatId, `Tu ID de Telegram es: ${chatId}`);
       return res.status(200).json({ ok: true });
     }
 
