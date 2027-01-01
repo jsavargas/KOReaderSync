@@ -429,16 +429,18 @@ app.get('/', (req, res) => {
   <div class="card">
     <h2>Telegram</h2>
     <p>Bot: <a href="https://t.me/clippingsendbot" target="_blank" rel="noopener noreferrer">@clippingsendbot</a></p>
-    <p class="muted">Haz <code>/start</code> en el bot para autorizarlo y permitir que te envíe tus clippings.</p>
+    <ol>
+      <li>Abre el bot y envía <code>/start</code> para autorizarlo.</li>
+      <li>Obtén tu ID de Telegram (el bot puede mostrarlo al iniciar).</li>
+      <li>En tu cliente de sync, envía el header <code>tg</code> con tu ID de Telegram en cada request.</li>
+    </ol>
+    <p class="muted">El header <code>tg</code> es obligatorio para sincronizar y se usa para asociar tu usuario y enviarte los clippings por Telegram.</p>
   </div>
 
   <div class="card">
-    <h2>Endpoints</h2>
+    <h2>Estado</h2>
     <ul>
       <li><a href="/healthstatus">/healthstatus</a> <span class="muted">(health)</span></li>
-      <li><a href="/api/db">/api/db</a> <span class="muted">(usuarios/progreso)</span></li>
-      <li><a href="/api/clipping">/api/clipping</a> <span class="muted">(clippings)</span></li>
-      <li><a href="/api/history">/api/history</a> <span class="muted">(historial)</span></li>
     </ul>
   </div>
 
@@ -475,6 +477,7 @@ app.get('/healthcheck', (req, res) => {
 
 // Debug: view DB (db.json only)
 app.get('/api/db', async (req, res) => {
+  if (!requireAdmin(req, res)) return;
   try {
     const db = await readDb();
     res.status(200).json({
@@ -512,6 +515,7 @@ async function clippingsDbResponse() {
 
 // Debug: view clippings DB only
 app.get('/api/clipping', async (req, res) => {
+  if (!requireAdmin(req, res)) return;
   try {
     res.status(200).json(await clippingsDbResponse());
   } catch (e) {
@@ -522,6 +526,7 @@ app.get('/api/clipping', async (req, res) => {
 
 // Alias
 app.get('/api/db/clippings', async (req, res) => {
+  if (!requireAdmin(req, res)) return;
   try {
     res.status(200).json(await clippingsDbResponse());
   } catch (e) {
@@ -532,6 +537,7 @@ app.get('/api/db/clippings', async (req, res) => {
 
 // Debug: view history DB
 app.get('/api/history', async (req, res) => {
+  if (!requireAdmin(req, res)) return;
   try {
     const historyDb = await readHistoryDb();
     const events = Array.isArray(historyDb.events) ? historyDb.events : [];
@@ -552,6 +558,7 @@ app.get('/api/history', async (req, res) => {
 
 // Debug: delete all clippings
 app.delete('/api/db/clippings', async (req, res) => {
+  if (!requireAdmin(req, res)) return;
   try {
     const empty = { clippings: {} };
     await writeClippingsDb(empty);
@@ -564,6 +571,7 @@ app.delete('/api/db/clippings', async (req, res) => {
 
 // Debug: delete clippings for a specific document
 app.delete('/api/db/clippings/:document', async (req, res) => {
+  if (!requireAdmin(req, res)) return;
   try {
     const document = req.params.document;
     const clippingsDb = await readClippingsDb();
@@ -617,6 +625,20 @@ app.post('/users/create', async (req, res) => {
     return res.status(500).json({ error: 'db_error' });
   }
 });
+
+function requireAdmin(req, res) {
+  const adminKey = process.env.ADMIN_KEY;
+  if (!adminKey) {
+    res.status(404).json({ error: 'not_found' });
+    return false;
+  }
+  const provided = req.headers['x-admin-key'] || req.query.key || '';
+  if (String(provided) !== String(adminKey)) {
+    res.status(401).json({ error: 'unauthorized' });
+    return false;
+  }
+  return true;
+}
 
 function authErrorResponse(res, auth) {
   const err = auth && auth.error;

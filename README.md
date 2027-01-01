@@ -36,13 +36,15 @@ It provides the standard KOReader progress sync endpoints and a small clippings 
 - `GET /api/v1/clippings/:document` – get clippings for a document (`sync_version: 2`, cursor/limit support)
 - `PUT /api/v1/clippings/:document` – upload clippings for a document (sends Telegram notification for new clippings when configured; `tg` header can override the destination chat ID)
 
-### Debug
+### Debug (protected)
 - `GET /api/db` – view `db.json` (users + documents/progress)
 - `GET /api/clipping` – view clippings DB (`clipping.db`)
 - `GET /api/db/clippings` – alias for `/api/clipping`
 - `GET /api/history` – view history DB (`history.db`)
 - `DELETE /api/db/clippings` – delete all clippings
 - `DELETE /api/db/clippings/:document` – delete clippings for a document
+
+Debug endpoints require `ADMIN_KEY` (send as `x-admin-key` header or `?key=`). If `ADMIN_KEY` is not set, they are disabled.
 
 ## Environment Variables
 
@@ -57,7 +59,8 @@ It provides the standard KOReader progress sync endpoints and a small clippings 
 - `TOKENBOT` (optional) – Telegram bot token for clipping notifications
 - `userid` (optional) – Telegram chat/user ID for clipping notifications
 - `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` (optional) – alternative Telegram env names
-- `tg` request header (optional) – per-request Telegram chat ID override (spaces are removed)
+- `tg` request header (required for sync) – Telegram chat ID; also used as per-request clipping notification destination (spaces are removed)
+- `ADMIN_KEY` (optional) – protects debug endpoints (`x-admin-key` header or `?key=`)
 - `RECEIVE_RANDOM_DEVICE_ID` (`True`/`False`) – reserved (not currently used)
 - `WEBHOOK_ENABLED` (`True`/`False`) – reserved (not currently used)
 - `WEBHOOK_URL` – reserved (not currently used)
