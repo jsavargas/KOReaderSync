@@ -295,6 +295,39 @@ async function getBookMetaForDocument(document) {
   return { title, authors, filename };
 }
 
+async function sendTelegramMessage(chatId, text) {
+  const token = process.env.TOKENBOT || process.env.TELEGRAM_BOT_TOKEN;
+  const normalizedChatId = chatId ? String(chatId).replace(/\s+/g, '').trim() : '';
+  if (!token || !normalizedChatId) return { skipped: true, reason: 'missing-config' };
+
+  const url = `https://api.telegram.org/bot${token}/sendMessage`;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 10000);
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        chat_id: normalizedChatId,
+        text: String(text).slice(0, 4000),
+        disable_web_page_preview: true,
+      }),
+      signal: controller.signal,
+    });
+    const body = await res.text().catch(() => '');
+    if (!res.ok) {
+      console.error('[FLOW] Telegram send failed status=' + res.status + ' body=' + body.slice(0, 300));
+      return { ok: false, status: res.status };
+    }
+    return { ok: true };
+  } catch (e) {
+    console.error('[FLOW] Telegram send error: ' + (e && e.message ? e.message : e));
+    return { ok: false, error: String(e && e.message ? e.message : e) };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 async function sendTelegramClipping({ document, book, item, chatId: chatIdOverride }) {
   const token = process.env.TOKENBOT || process.env.TELEGRAM_BOT_TOKEN;
   const rawChatId = chatIdOverride || process.env.userid || process.env.TELEGRAM_CHAT_ID || process.env.TELEGRAM_USER_ID;
@@ -1025,6 +1058,49 @@ app.put('/api/v1/clippings/:document', async (req, res) => {
   }
 
   return res.json({ until: ts, accepted: results.length });
+});
+
+// ==========================================
+// Telegram Bot Webhook
+// ==========================================
+app.post('/api/telegram/webhook', async (req, res) => {
+  try {
+    const secret = process.env.TELEGRAM_WEBHOOK_SECRET;
+    if (secret) {
+      const got = req.headers['x-telegram-bot-api-secret-token'];
+      if (String(got || '') !== String(secret)) {
+        return res.status(401).json({ error: 'unauthorized' });
+      }
+    }
+
+    const update = req.body || {};
+    const message = update.message || update.edited_message || null;
+    const text = message && typeof message.text === 'string' ? message.text.trim() : '';
+    const chatId = message && message.chat && message.chat.id;
+
+    if (!chatId || !text) {
+      return res.status(200).json({ ok: true, ignored: true });
+    }
+
+    const command = text.split(/\s+/)[0].toLowerCase();
+    if (command === '/start' || command === '/id') {
+      const reply = [
+        `Tu ID de Telegram es: ${chatId}`,
+        '',
+        'Usa este valor en el header "tg" en tus requests de sync para asociar tu cuenta y recibir clippings.',
+        '',
+        'Comandos:',
+        '/id - mostrar tu ID',
+      ].join('\n');
+      await sendTelegramMessage(chatId, reply);
+    }
+
+    return res.status(200).json({ ok: true });
+  } catch (e) {
+    console.error('[FLOW] Telegram webhook error:', e);
+    // Return 200 to avoid Telegram retry storms for our own errors
+    return res.status(200).json({ ok: false });
+  }
 });
 
 // ==========================================
